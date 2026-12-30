@@ -10,14 +10,19 @@ export type GamePhase = "LOBBY" | "PLAYING" | "REVEALING" | "ROUND_COMPLETE";
 
 export type PlayerColorId =
   | "coral"
+  | "burgundy"
   | "amber"
   | "sunflower"
+  | "lime"
+  | "olive"
   | "sage"
   | "sky"
   | "cobalt"
+  | "navy"
   | "violet"
+  | "orchid"
   | "berry"
-  | "olive"
+  | "cocoa"
   | "slate";
 
 export interface PlayerColorOption {
@@ -29,14 +34,19 @@ export interface PlayerColorOption {
 
 export const PLAYER_COLORS: PlayerColorOption[] = [
   { id: "coral", name: "Coral", hex: "#e63946", softHex: "#fde8ea" },
+  { id: "burgundy", name: "Burgundy", hex: "#9b1c31", softHex: "#f9e5e8" },
   { id: "amber", name: "Tangerine", hex: "#f48c06", softHex: "#fef2df" },
   { id: "sunflower", name: "Mustard", hex: "#d4a017", softHex: "#fbf5df" },
+  { id: "lime", name: "Lime", hex: "#65a30d", softHex: "#eef7df" },
+  { id: "olive", name: "Forest", hex: "#4d7c4f", softHex: "#e8f2e9" },
   { id: "sage", name: "Teal", hex: "#2a9d8f", softHex: "#e3f5f2" },
   { id: "sky", name: "Sky", hex: "#0096c7", softHex: "#e0f4fb" },
   { id: "cobalt", name: "Cobalt", hex: "#3a56e4", softHex: "#e8ecfd" },
+  { id: "navy", name: "Navy", hex: "#1d3557", softHex: "#e4eaf2" },
   { id: "violet", name: "Violet", hex: "#7b2cbf", softHex: "#f2e7fa" },
+  { id: "orchid", name: "Orchid", hex: "#c026d3", softHex: "#fae8fc" },
   { id: "berry", name: "Berry", hex: "#d63384", softHex: "#fbe6f0" },
-  { id: "olive", name: "Forest", hex: "#4d7c4f", softHex: "#e8f2e9" },
+  { id: "cocoa", name: "Cocoa", hex: "#7c4a2d", softHex: "#f3eae4" },
   { id: "slate", name: "Ink Slate", hex: "#475569", softHex: "#ebeff4" },
 ];
 
