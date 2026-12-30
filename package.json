@@ -1,0 +1,30 @@
+{
+  "name": "game-companion-template",
+  "version": "1.0.0",
+  "description": "Multiplayer board game companion app template with PartyServer on Cloudflare Workers",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "preview": "vite preview",
+    "server": "wrangler dev",
+    "server:deploy": "wrangler deploy",
+    "typecheck": "tsc --noEmit",
+    "test": "tsx test/simulation.ts"
+  },
+  "devDependencies": {
+    "@cloudflare/workers-types": "^5.20261227.1",
+    "@types/node": "^22.20.2",
+    "@types/qrcode": "^1.5.6",
+    "tsx": "^4.23.13",
+    "typescript": "^5.5.4",
+    "vite": "^8.2.2",
+    "wrangler": "^4.177.0"
+  },
+  "dependencies": {
+    "partyserver": "^0.5.10",
+    "partysocket": "^1.3.0",
+    "qrcode": "^1.5.4"
+  }
+}
