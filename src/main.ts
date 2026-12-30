@@ -1662,7 +1662,7 @@ function renderDigitalRoundScreen(state: GameState) {
       <!-- Shared Low -> High Table -->
       <div class="card">
         <div class="table-track-header">
-          <span>↓ Lowest (1)</span>
+          <span>↓ 1 · ${escapeHtml(state.prompt.lowLabel || "Lowest")}</span>
           <span>Shared Table</span>
         </div>
 
@@ -1682,7 +1682,7 @@ function renderDigitalRoundScreen(state: GameState) {
         }
 
         <div class="table-track-header" style="justify-content: flex-start;">
-          <span>↑ Highest (100)</span>
+          <span>↑ 100 · ${escapeHtml(state.prompt.highLabel || "Highest")}</span>
         </div>
         ${unplacedHtml}
       </div>
