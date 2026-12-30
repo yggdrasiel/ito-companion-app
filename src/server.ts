@@ -1,26 +1,26 @@
 import { Server, routePartykitRequest } from "partyserver";
 import type { Connection, ConnectionContext, WSMessage } from "partyserver";
-import { GameRoom } from "./game";
+import { ItoGame } from "./game";
 import type { GameState } from "./game";
 
 export * from "./game";
 
 export interface Env {
-  GameRoomServer: DurableObjectNamespace<GameRoomServer>;
+  ItoRoomServer: DurableObjectNamespace<ItoRoomServer>;
 }
 
 interface PersistedRoomData {
   state: GameState;
 }
 
-export class GameRoomServer extends Server<Env> {
+export class ItoRoomServer extends Server<Env> {
   static options = { hibernate: true };
 
-  private game!: GameRoom;
+  private game!: ItoGame;
 
-  private ensureGame(): GameRoom {
+  private ensureGame(): ItoGame {
     if (!this.game) {
-      this.game = new GameRoom(
+      this.game = new ItoGame(
         this.name,
         (msg) => this.broadcast(msg),
         () => {

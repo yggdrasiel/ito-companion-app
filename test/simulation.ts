@@ -1,4 +1,9 @@
-import { GameRoom, type RoomConnection } from "../src/game";
+import {
+  ItoGame,
+  evaluateTableOrder,
+  type RoomConnection,
+} from "../src/game";
+import { ITO_PROMPTS } from "../src/prompts";
 
 class MockConnection implements RoomConnection {
   state: Record<string, unknown> = {};
@@ -26,97 +31,223 @@ function assert(condition: unknown, message: string): void {
   }
 }
 
-function createRoom(roomCode = "TEST") {
+function createRoom(roomCode = "ITOO") {
   const broadcasts: unknown[] = [];
-  const room = new GameRoom(roomCode, (msg) => {
+  const room = new ItoGame(roomCode, (msg) => {
     broadcasts.push(JSON.parse(msg));
   });
   return { room, broadcasts };
 }
 
-function testRoomLifecycle() {
-  console.log("=== Testing Companion Room Lifecycle ===");
-  const { room } = createRoom("ABCD");
+function testLobbyColorsAndCardCounts() {
+  console.log("=== Testing Lobby Colors, Prompts & Card Counts ===");
+  const { room } = createRoom("ITO1");
 
-  // 1. Connect Host (P1) and Player 2 (P2)
   const p1 = new MockConnection("p1");
-  room.handleConnect(p1, "http://localhost:8787/party/ABCD?sessionId=p1&name=Alice");
-
-  assert(room.state.hostId === "p1", "First player should become host");
-  assert(room.state.players["p1"].name === "Alice", "P1 name should be Alice");
-  assert(room.state.players["p1"].isHost === true, "P1 should have isHost=true");
-
   const p2 = new MockConnection("p2");
-  room.handleConnect(p2, "http://localhost:8787/party/ABCD?sessionId=p2&name=Bob");
-  assert(Object.keys(room.state.players).length === 2, "Room should have 2 players");
+  const p3 = new MockConnection("p3");
 
-  // 2. Duplicate name rejection
-  const pDup = new MockConnection("p3");
-  room.handleConnect(pDup, "http://localhost:8787/party/ABCD?sessionId=p3&name=alice");
-  assert(pDup.closed === true, "Duplicate name connection should be closed");
-  assert(!room.state.players["p3"], "Duplicate player should not be added");
+  room.handleConnect(p1, "http://localhost:8787/party/ITO1?sessionId=p1&name=Alice");
+  room.handleConnect(p2, "http://localhost:8787/party/ITO1?sessionId=p2&name=Bob");
+  room.handleConnect(p3, "http://localhost:8787/party/ITO1?sessionId=p3&name=Cara");
 
-  // 3. Ready state & Host config
-  room.handleMessage(p2, JSON.stringify({ type: "SET_READY", payload: { isReady: true } }));
-  assert(room.state.players["p2"].isReady === true, "P2 should be ready");
+  // Auto-assigned distinct colors
+  const colors = new Set([
+    room.state.players["p1"].color,
+    room.state.players["p2"].color,
+    room.state.players["p3"].color,
+  ]);
+  assert(colors.size === 3, "Initial players should get distinct colors");
+
+  // Player picks an untaken color
+  room.handleMessage(
+    p2,
+    JSON.stringify({ type: "SELECT_COLOR", payload: { color: "violet" } })
+  );
+  assert(room.state.players["p2"].color === "violet", "P2 should switch to violet");
+
+  // Player cannot steal another player's color
+  room.handleMessage(
+    p3,
+    JSON.stringify({ type: "SELECT_COLOR", payload: { color: "violet" } })
+  );
+  assert(room.state.players["p3"].color !== "violet", "P3 should not steal P2's color");
+
+  // Default card count & per-player override
+  assert(room.state.defaultCardCount === 1, "Default card count should start at 1");
+  room.handleMessage(
+    p1,
+    JSON.stringify({
+      type: "SET_PLAYER_CARDS",
+      payload: { playerId: "p2", cardCount: 2 },
+    })
+  );
+  assert(room.state.players["p1"].cardCount === 1, "P1 should still have 1 card");
+  assert(room.state.players["p2"].cardCount === 2, "P2 should have 2 cards");
+
+  // Prompt select, custom, and reroll
+  const sample = ITO_PROMPTS[0];
+  room.handleMessage(
+    p1,
+    JSON.stringify({
+      type: "SET_PROMPT",
+      payload: { mode: "select", promptId: sample.id },
+    })
+  );
+  assert(room.state.prompt.id === sample.id, "Prompt should match selected id");
 
   room.handleMessage(
     p1,
-    JSON.stringify({ type: "UPDATE_CONFIG", payload: { isPlayingHost: false } })
+    JSON.stringify({
+      type: "SET_PROMPT",
+      payload: {
+        mode: "custom",
+        text: "Best board games",
+        lowLabel: "Meh",
+        highLabel: "Masterpiece",
+      },
+    })
   );
-  assert(room.state.players["p1"].isPlayingHost === false, "Host should be able to spectate");
-  assert(room.getActivePlayers().length === 1, "Only 1 active player when host spectates");
+  assert(room.state.prompt.id === "custom", "Prompt id should be custom");
+  assert(room.state.prompt.text === "Best board games", "Custom prompt text should match");
 
-  // 4. Non-host cannot start game
-  room.handleMessage(p2, JSON.stringify({ type: "HOST_START_GAME" }));
-  assert(room.state.phase === "LOBBY", "Non-host cannot start game");
+  room.handleMessage(
+    p1,
+    JSON.stringify({ type: "SET_PROMPT", payload: { mode: "reroll" } })
+  );
+  assert(room.state.prompt.id !== "custom", "Reroll should pick from built-in deck");
 
-  // 5. Host starts, ends, and restarts game
-  room.handleMessage(p1, JSON.stringify({ type: "HOST_START_GAME" }));
-  assert(room.state.phase === "IN_GAME", "Phase should transition to IN_GAME");
-  assert(room.state.players["p2"].isReady === false, "Ready flags reset on game start");
+  // Deal cards: P1 (1) + P2 (2) + P3 (1) = 4 unique cards in 1..100
+  room.handleMessage(p1, JSON.stringify({ type: "HOST_START_ROUND" }));
+  const dealtCards = Object.values(room.state.cards);
+  assert(dealtCards.length === 4, `Expected 4 dealt cards, got ${dealtCards.length}`);
 
-  room.handleMessage(p1, JSON.stringify({ type: "END_GAME" }));
-  assert(room.state.phase === "GAME_OVER", "Phase should transition to GAME_OVER");
+  const nums = new Set(dealtCards.map((c) => c.number));
+  assert(nums.size === 4, "All dealt numbers must be unique");
+  for (const n of nums) {
+    assert(n >= 1 && n <= 100, `Number ${n} must be between 1 and 100`);
+  }
 
-  room.handleMessage(p1, JSON.stringify({ type: "RESTART_GAME" }));
-  assert(room.state.phase === "LOBBY", "Phase should return to LOBBY on restart");
-
-  console.log("✅ Room lifecycle tests passed!");
+  console.log("✅ Lobby colors, prompts & card counts passed!");
 }
 
-function testHostTransferAndReconnect() {
-  console.log("=== Testing Host Transfer & Reconnect ===");
-  const { room } = createRoom("WXYZ");
+function testDigitalTableAndReveal() {
+  console.log("=== Testing Digital Table, Clues & One-by-One Reveal ===");
+  const { room } = createRoom("ITO2");
 
   const p1 = new MockConnection("p1");
   const p2 = new MockConnection("p2");
-  room.handleConnect(p1, "http://localhost:8787/party/WXYZ?sessionId=p1&name=Host");
-  room.handleConnect(p2, "http://localhost:8787/party/WXYZ?sessionId=p2&name=Guest");
+  const p3 = new MockConnection("p3");
 
-  // Host disconnects in lobby -> host transfers to P2
-  room.handleClose(p1);
-  assert(room.state.players["p1"].connected === false, "P1 should be disconnected");
-  assert(room.state.hostId === "p2", "Host should transfer to P2");
-  assert(room.state.players["p2"].isHost === true, "P2 should have isHost=true");
-  assert(room.state.players["p1"].isHost === false, "P1 should no longer be host");
+  room.handleConnect(p1, "http://localhost:8787/party/ITO2?sessionId=p1&name=Alice");
+  room.handleConnect(p2, "http://localhost:8787/party/ITO2?sessionId=p2&name=Bob");
+  room.handleConnect(p3, "http://localhost:8787/party/ITO2?sessionId=p3&name=Cara");
 
-  // P1 reconnects with same sessionId
-  const p1Reconnect = new MockConnection("p1-new-conn");
-  room.handleConnect(
-    p1Reconnect,
-    "http://localhost:8787/party/WXYZ?sessionId=p1&name=Host"
+  room.handleMessage(
+    p1,
+    JSON.stringify({ type: "UPDATE_CONFIG", payload: { mode: "digital" } })
   );
-  assert(room.state.players["p1"].connected === true, "P1 should be reconnected");
-  assert(Object.keys(room.state.players).length === 2, "Reconnect should not duplicate player");
+  room.handleMessage(p1, JSON.stringify({ type: "HOST_START_ROUND" }));
 
-  // P2 leaves in lobby -> P2 removed, host transfers back to P1
-  room.handleMessage(p2, JSON.stringify({ type: "LEAVE_ROOM" }));
-  assert(!room.state.players["p2"], "P2 should be removed after LEAVE_ROOM");
-  assert(room.state.hostId === "p1", "Host should transfer back to P1");
+  const c1 = Object.values(room.state.cards).find((c) => c.ownerId === "p1")!;
+  const c2 = Object.values(room.state.cards).find((c) => c.ownerId === "p2")!;
+  const c3 = Object.values(room.state.cards).find((c) => c.ownerId === "p3")!;
 
-  console.log("✅ Host transfer & reconnect tests passed!");
+  // Assign deterministic numbers for order verification
+  c1.number = 12;
+  c2.number = 55;
+  c3.number = 88;
+
+  // Optional clues: P1 sets clue, P2 leaves blank (charades), P3 tries to edit P1's clue (rejected)
+  room.handleMessage(
+    p1,
+    JSON.stringify({ type: "SET_CLUE", payload: { cardId: c1.id, clue: "Cold coffee" } })
+  );
+  assert(room.state.cards[c1.id].clue === "Cold coffee", "P1 clue should save");
+
+  room.handleMessage(
+    p3,
+    JSON.stringify({ type: "SET_CLUE", payload: { cardId: c1.id, clue: "Hacked" } })
+  );
+  assert(room.state.cards[c1.id].clue === "Cold coffee", "Non-owner should not edit P1's clue");
+
+  // P3 cannot place P2's card, but P2 can place their own card
+  room.handleMessage(
+    p3,
+    JSON.stringify({ type: "PLACE_CARD", payload: { cardId: c2.id, index: 0 } })
+  );
+  assert(room.state.tableOrder.length === 0, "Non-owner non-host cannot place someone else's card");
+
+  room.handleMessage(
+    p2,
+    JSON.stringify({ type: "PLACE_CARD", payload: { cardId: c2.id, index: 0 } })
+  );
+  room.handleMessage(
+    p1,
+    JSON.stringify({ type: "PLACE_CARD", payload: { cardId: c1.id, index: 0 } })
+  );
+  // Host cannot reveal until all cards are placed
+  room.handleMessage(p1, JSON.stringify({ type: "START_REVEAL" }));
+  assert(room.state.phase === "PLAYING", "Cannot reveal while cards remain unplaced");
+
+  room.handleMessage(
+    p3,
+    JSON.stringify({ type: "PLACE_CARD", payload: { cardId: c3.id, index: 2 } })
+  );
+  assert(
+    JSON.stringify(room.state.tableOrder) === JSON.stringify([c1.id, c2.id, c3.id]),
+    "Table order should be [c1, c2, c3]"
+  );
+
+  // One-by-one reveal
+  room.handleMessage(p1, JSON.stringify({ type: "START_REVEAL" }));
+  assert(room.state.phase === "REVEALING", "Should enter REVEALING phase");
+  assert(room.state.revealedCount === 1, "First card revealed on START_REVEAL");
+  assert(room.state.cards[c1.id].revealed === true, "c1 should be revealed");
+  assert(room.state.cards[c2.id].revealed === false, "c2 should still be hidden");
+
+  room.handleMessage(p1, JSON.stringify({ type: "REVEAL_NEXT" }));
+  assert(room.state.revealedCount === 2, "Second card revealed");
+  assert(room.state.phase === "REVEALING", "Still revealing until last card");
+
+  room.handleMessage(p1, JSON.stringify({ type: "REVEAL_NEXT" }));
+  assert(room.state.revealedCount === 3, "All 3 cards revealed");
+  assert(room.state.phase === "ROUND_COMPLETE", "Should transition to ROUND_COMPLETE");
+  assert(room.state.isPerfectOrder === true, "Ascending 12 < 55 < 88 should be perfect");
+
+  // Verify out-of-order detection
+  c2.number = 90; // 12, 90, 88 -> c3 is out of order
+  const evalResult = evaluateTableOrder(room.state.tableOrder, room.state.cards);
+  assert(evalResult.isPerfect === false, "12, 90, 88 should not be perfect");
+  assert(evalResult.outOfOrderIds.has(c3.id), "c3 (88 after 90) should be flagged out of order");
+
+  console.log("✅ Digital table & reveal tests passed!");
 }
 
-testRoomLifecycle();
-testHostTransferAndReconnect();
+function testPhysicalModeFlow() {
+  console.log("=== Testing Physical Cards Mode ===");
+  const { room } = createRoom("ITO3");
+
+  const p1 = new MockConnection("p1");
+  const p2 = new MockConnection("p2");
+  room.handleConnect(p1, "http://localhost:8787/party/ITO3?sessionId=p1&name=Host");
+  room.handleConnect(p2, "http://localhost:8787/party/ITO3?sessionId=p2&name=Guest");
+
+  room.handleMessage(
+    p1,
+    JSON.stringify({ type: "UPDATE_CONFIG", payload: { mode: "physical" } })
+  );
+  room.handleMessage(p1, JSON.stringify({ type: "HOST_START_ROUND" }));
+  assert(room.state.phase === "PLAYING", "Physical mode should enter PLAYING");
+  assert(Object.keys(room.state.cards).length === 2, "2 cards dealt in physical mode");
+
+  room.handleMessage(p1, JSON.stringify({ type: "END_ROUND" }));
+  assert(room.state.phase === "LOBBY", "END_ROUND returns cleanly to LOBBY");
+  assert(Object.keys(room.state.cards).length === 0, "Cards cleared on END_ROUND");
+
+  console.log("✅ Physical mode tests passed!");
+}
+
+testLobbyColorsAndCardCounts();
+testDigitalTableAndReveal();
+testPhysicalModeFlow();

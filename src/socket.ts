@@ -1,26 +1,37 @@
 import PartySocket from "partysocket";
-import type { GameState, ClientMessage, ServerMessage } from "./game";
+import type {
+  GameState,
+  ClientMessage,
+  ServerMessage,
+  GameMode,
+  PlayerColorId,
+  ItoCard,
+} from "./game";
 
-// Re-export game types for convenience in UI components
-export type { GameState, ClientMessage, ServerMessage };
+export type {
+  GameState,
+  ClientMessage,
+  ServerMessage,
+  GameMode,
+  PlayerColorId,
+  ItoCard,
+};
 
-// Default PartyServer host on Cloudflare Workers (overridable via localStorage or window query)
 const DEFAULT_PARTYSERVER_HOST =
   window.location.hostname === "localhost" || window.location.hostname === "127.0.0.1"
     ? "localhost:8787"
     : (import.meta.env.VITE_PARTYSERVER_HOST as string) ||
       (import.meta.env.VITE_PARTYKIT_HOST as string) ||
-      "game-companion-app.workers.dev";
+      "ito-companion-app.workers.dev";
 
-// Persistent session management
 function getOrCreateSessionId(): string {
-  const KEY = "companion_session_id";
-  let sessionId = localStorage.getItem(KEY);
-  if (!sessionId) {
-    sessionId = "p_" + Math.random().toString(36).substring(2, 11);
-    localStorage.setItem(KEY, sessionId);
+  const KEY = "ito_session_id";
+  let id = localStorage.getItem(KEY);
+  if (!id) {
+    id = "ito_" + Math.random().toString(36).substring(2, 11);
+    localStorage.setItem(KEY, id);
   }
-  return sessionId;
+  return id;
 }
 
 export const sessionId = getOrCreateSessionId();
@@ -70,14 +81,14 @@ export function connectToRoom(
   const urlParams = new URLSearchParams(window.location.search);
   const paramHost = urlParams.get("server") || urlParams.get("host");
   if (paramHost) {
-    localStorage.setItem("companion_party_host", paramHost);
+    localStorage.setItem("ito_party_host", paramHost);
   }
 
-  const storedHost = localStorage.getItem("companion_party_host");
+  const storedHost = localStorage.getItem("ito_party_host");
   const activeStoredHost =
     storedHost && !storedHost.endsWith(".partykit.dev") ? storedHost : null;
   if (storedHost && !activeStoredHost) {
-    localStorage.removeItem("companion_party_host");
+    localStorage.removeItem("ito_party_host");
   }
 
   const host = activeStoredHost || DEFAULT_PARTYSERVER_HOST;
@@ -94,13 +105,13 @@ export function connectToRoom(
 
   socket = new PartySocket({
     host,
-    party: "game-room-server",
+    party: "ito-room-server",
     room: roomCode.toUpperCase(),
     query,
   });
 
   socket.addEventListener("open", () => {
-    console.log("[PartySocket] Connected to room", roomCode);
+    console.log("[PartySocket] Connected to ito room", roomCode);
     if (playerName) {
       sendMessage({
         type: "REGISTER_PROFILE",
@@ -118,7 +129,7 @@ export function connectToRoom(
       if (msg.type === "SYNC_STATE") {
         currentState = msg.payload;
         stateListeners.forEach((fn) => fn(msg.payload));
-      } else if (msg.type === "NOTIFICATION") {
+      } else if (msg.type === "CARD_REVEALED") {
         eventListeners.forEach((fn) => fn(msg));
       } else if (msg.type === "ERROR") {
         console.warn("[Server Error]", msg.payload.message);

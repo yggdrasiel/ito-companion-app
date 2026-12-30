@@ -1,7 +1,7 @@
 {
-  "name": "game-companion-template",
+  "name": "ito-companion-app",
   "version": "1.0.0",
-  "description": "Multiplayer board game companion app template with PartyServer on Cloudflare Workers",
+  "description": "Companion app for the cooperative party game ito with PartyServer on Cloudflare Workers",
   "private": true,
   "type": "module",
   "scripts": {
