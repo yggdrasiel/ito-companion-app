@@ -724,15 +724,22 @@ async function renderLobbyScreen(state: GameState) {
   const colorSwatchesHtml = PLAYER_COLORS.map((c) => {
     const isMine = me?.color === c.id;
     const takenBy = takenColors.get(c.id);
+    const takenInitial = takenBy ? takenBy.charAt(0).toUpperCase() : "";
     return `
       <button
         class="color-swatch ${isMine ? "selected" : ""} ${takenBy ? "taken" : ""}"
         style="background: ${c.hex};"
         data-pick-color="${c.id}"
-        title="${escapeHtml(takenBy ? `${c.name} (${takenBy})` : c.name)}"
+        title="${escapeHtml(takenBy ? `${c.name} — Taken by ${takenBy}` : c.name)}"
         ${takenBy ? "disabled" : ""}
       >
-        ${isMine ? "✓" : ""}
+        ${
+          isMine
+            ? "✓"
+            : takenBy
+            ? `<span class="color-swatch-taken-label">${escapeHtml(takenInitial)}</span>`
+            : ""
+        }
       </button>
     `;
   }).join("");
@@ -1667,8 +1674,8 @@ function renderDigitalRoundScreen(state: GameState) {
               </div>
             `
             : `
-              <div class="table-list">
-                ${SPINE_THREAD_SVG}
+              <div class="table-list ${state.tableOrder.length >= 2 ? "has-spine" : ""}">
+                ${state.tableOrder.length >= 2 ? SPINE_THREAD_SVG : ""}
                 ${tableItemsHtml.join("")}
               </div>
             `
@@ -1724,6 +1731,10 @@ function renderDigitalRoundScreen(state: GameState) {
     });
 
     input.addEventListener("blur", () => {
+      if (input.dataset.skipBlur === "1") {
+        delete input.dataset.skipBlur;
+        return;
+      }
       const serverVal = state.cards[cardId]?.clue || "";
       if (input.value.trim() !== serverVal.trim()) {
         sendMessage({
@@ -1735,12 +1746,17 @@ function renderDigitalRoundScreen(state: GameState) {
   });
 
   document.querySelectorAll<HTMLButtonElement>("[data-save-clue]").forEach((btn) => {
+    btn.addEventListener("pointerdown", (e) => {
+      e.preventDefault();
+    });
     btn.addEventListener("click", () => {
       const cardId = btn.dataset.saveClue!;
       const input = document.querySelector<HTMLInputElement>(
         `[data-clue-input="${cardId}"]`
       );
       if (input) {
+        input.dataset.skipBlur = "1";
+        input.blur();
         sendMessage({
           type: "SET_CLUE",
           payload: { cardId, clue: input.value },
@@ -1749,10 +1765,29 @@ function renderDigitalRoundScreen(state: GameState) {
     });
   });
 
-  // Place / move card selection
+  // Place / move card selection (auto-saves any unsaved clue in one tap)
   document.querySelectorAll<HTMLButtonElement>("[data-select-place]").forEach((btn) => {
+    btn.addEventListener("pointerdown", (e) => {
+      e.preventDefault();
+    });
     btn.addEventListener("click", () => {
       const cardId = btn.dataset.selectPlace!;
+      const input = document.querySelector<HTMLInputElement>(
+        `[data-clue-input="${cardId}"]`
+      );
+      if (input) {
+        const serverVal = state.cards[cardId]?.clue || "";
+        if (input.value.trim() !== serverVal.trim()) {
+          draftClues.set(cardId, input.value);
+          sendMessage({
+            type: "SET_CLUE",
+            payload: { cardId, clue: input.value },
+          });
+        }
+        input.dataset.skipBlur = "1";
+        input.blur();
+      }
+
       if (state.tableOrder.length === 0) {
         sendMessage({ type: "PLACE_CARD", payload: { cardId, index: 0 } });
         selectedCardForPlacement = null;

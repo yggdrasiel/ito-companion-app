@@ -419,8 +419,33 @@ h1, h2, h3, h4 {
 }
 
 .color-swatch.taken {
-  opacity: 0.35;
+  opacity: 0.42;
+  filter: grayscale(0.45);
   cursor: not-allowed;
+  border-color: var(--ink);
+  overflow: hidden;
+}
+
+.color-swatch.taken::after {
+  content: "";
+  position: absolute;
+  width: 130%;
+  height: 2.5px;
+  background: var(--ink);
+  transform: rotate(-45deg);
+  pointer-events: none;
+}
+
+.color-swatch-taken-label {
+  position: relative;
+  z-index: 1;
+  background: rgba(24, 24, 27, 0.78);
+  color: #ffffff;
+  font-size: 0.65rem;
+  font-weight: 800;
+  padding: 1px 5px;
+  border-radius: var(--radius-full);
+  line-height: 1.2;
 }
 
 /* Player List */
@@ -697,6 +722,9 @@ h1, h2, h3, h4 {
   flex-direction: column;
   gap: 6px;
   position: relative;
+}
+
+.table-list.has-spine {
   padding-left: 20px;
 }
 
@@ -935,6 +963,8 @@ h1, h2, h3, h4 {
 }
 
 .sheet-scroll {
+  flex: 1;
+  min-height: 0;
   overflow-y: auto;
   display: flex;
   flex-direction: column;
@@ -944,14 +974,9 @@ h1, h2, h3, h4 {
 
 .category-chips {
   display: flex;
+  flex-wrap: wrap;
   gap: 6px;
-  overflow-x: auto;
-  padding-bottom: 4px;
-  scrollbar-width: none;
-}
-
-.category-chips::-webkit-scrollbar {
-  display: none;
+  flex-shrink: 0;
 }
 
 .chip {
